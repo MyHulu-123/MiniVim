@@ -37,6 +37,8 @@ private:
     std::vector<std::string> lines_; //文件每行的字符内容,不包含末尾换行符
     std::vector<std::string> saved_; //上一次保存时的文件内容
     std::filesystem::path path_;    //打开文件的路径
+    bool empty_{true};               //零字节缓冲区的唯一空行是占位行
+    bool saved_empty_{true};
 };
 
 } // namespace sjtu

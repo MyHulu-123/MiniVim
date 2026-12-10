@@ -55,28 +55,13 @@ public:
     EditorAction Feed(KeyEvent key);
 
 private:
-//两个辅助函数,从motion/actionkind直接生成对应editoraction,只对某些简单的情形生效.比如h,我们可以根据motion直接得到editoraction为{ActionKind::Move, Motion::h};
-//这两个接口相当局限,在Advanced中你完全可以不管这两个接口,自己创建更方便的函数来辅助Feed函数
-    EditorAction Generate();
+    EditorAction Finish(EditorAction action);
     EditorAction GenerateMotion(Motion motion);
-    EditorAction GenerateCommand(ActionKind kind);
-    EditorAction GenerateSearch(Search search);
+    void Reset();
 
-    void reset();
-
-    ActionKind kind_{ActionKind::None};
-    bool has_count = false;
-    size_t count_[5]{0};//临时记录count字段
-    size_t cnt_{0};
-    std::optional<char> last_digit;
-    std::optional<char> pending_seq;
-    std::optional<Operator> operator_{};
-    std::optional<Motion> motion_{};
-    std::optional<Search> search_{};
-    std::optional<char> pre_{}; //上一次输入的内容
-
-    const size_t COUNT_MAX = 1000000;
-
+    std::optional<size_t> count_;
+    bool pending_g_{false};
+    static constexpr size_t COUNT_MAX = 1000000;
 };
 
 } // namespace sjtu

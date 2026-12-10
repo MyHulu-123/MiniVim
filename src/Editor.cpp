@@ -220,22 +220,24 @@ void Editor::HandleCommandLine(KeyEvent key) {
 }
 
 void Editor::ExecuteCommandLine() {
-    //1. 保存去掉首尾空白后的命令(用trim),再退出命令行模式,因为退出会清空command_
-    //2. 空命令直接返回,否则按第一个空格或Tab拆成命令名和参数
-    //3. 在Basic部分中你会发现最后命令就一个命令名,直接根据要求的命令名执行
-    //4. 无法识别的命令写入message_,供下一次刷新显示
-    std::string _trim = Trim(command_);
+    const auto arguments = Split(Trim(command_));
     LeaveCommandLine();
-    if(_trim.empty())return;
-    //Basic
-    std::vector<std::string> _out = Split(_trim);
-    if(_out.size() == 0)return;
-    if(_out[0] == "q!" || _out[0] == "quit!"){
+
+    if (arguments.empty()) return;
+    const auto& command = arguments.front();
+    if ((command == "q!" || command == "quit!") && arguments.size() == 1) {
         running_ = false;
+        return;
     }
-    else if(_out[0] == "wq"){
-        if(_out.size() > 1)SaveBuffer(_out[1]);
-        else SaveBuffer();
+
+    const bool quit_after_write = command == "wq" || command == "wq!";
+    const bool write_only = command == "w" || command == "w!" ||
+                            command == "write" || command == "write!";
+    if ((!write_only && !quit_after_write) || arguments.size() > 2) return;
+
+    const auto path = arguments.size() == 2
+        ? std::filesystem::path(arguments[1]) : std::filesystem::path{};
+    if (SaveBuffer(path) && quit_after_write) {
         running_ = false;
     }
 }
@@ -261,7 +263,8 @@ bool Editor::SaveBuffer(const std::filesystem::path& path) {
         message_ = e.what();
         return false;
     }
-    message_ = "文件名：" + buffer_.GetDisplayName() + " 行数：" + std::to_string(buffer_.GetLineCount());
+    const auto filename = path.empty() ? buffer_.GetDisplayName() : path.filename().string();
+    message_ = "文件名：" + filename + " 行数：" + std::to_string(buffer_.GetLineCount());
     return true;
 }
 

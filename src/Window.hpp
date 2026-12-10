@@ -6,6 +6,8 @@ Window保存光标位置和正文的可见区域,根据Buffer的行数和行长�
 #ifndef MINIVIM_WINDOW_HPP
 #define MINIVIM_WINDOW_HPP
 
+#include <string_view>
+
 #include "Buffer.hpp"
 #include "Types.hpp"
 
@@ -40,12 +42,13 @@ private:
     void MoveNextWORDEnd(const Buffer& buffer, size_t count);
     void MovePreWORDEnd(const Buffer& buffer, size_t count);
     void MoveLineStart();
-    void MoveLineFirstNoneEmpty(const Buffer& buffer);
+    void MoveFirstNonBlank(const Buffer& buffer, std::string_view whitespace);
     void MoveLineEnd(const Buffer& buffer, size_t count);
     void MoveFirstLine(const Buffer& buffer, size_t count);
     void MoveLastLine(const Buffer& buffer, size_t count);
 
     void RefreshCurswant(const Buffer& buffer);
+    void ApplyCurswant(const Buffer& buffer);
 
     bool Former(const Buffer& buffer, Position& pos, bool ignoreEmptyLine, bool isWORD);
     bool Advance(const Buffer& buffer, Position& pos, bool ignoreEmptyLine, bool isWORD);
@@ -55,7 +58,6 @@ private:
     Position cursor_{}; //Buffer中的光标位置
     Viewport viewport_{}; //正文可见区域及其滚动偏移
     size_t desired_column_{0}; //上下移动时希望保持的显示列,经过短行时也保留这个目标
-    const size_t curs_Max = 1073741823;
 };
 
 } // namespace sjtu

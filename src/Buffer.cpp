@@ -1,4 +1,7 @@
 #include <fstream>
+#include <stdexcept>
+#include <system_error>
+#include <utility>
 
 #include "Buffer.hpp"
 
@@ -11,21 +14,32 @@ Buffer::Buffer(const std::filesystem::path& path){
         lines_ = {""};
     }
     else{
-        std::ifstream file(path);
+        std::ifstream file(path, std::ios::binary);
+        if (!file) {
+            throw std::runtime_error("Cannot read file: " + path.string());
+        }
         std::string line;
         while (getline(file,line))
         {
             lines_.push_back(line);
         }
-        if(lines_.empty())lines_.push_back("");
+        if (file.bad()) {
+            throw std::runtime_error("Cannot read file: " + path.string());
+        }
+        empty_ = lines_.empty();
+        if (empty_) lines_.emplace_back();
     }
     saved_ = lines_;
+    saved_empty_ = empty_;
     path_ = path;
 }
 
-Buffer::Buffer(std::vector<std::string> lines, std::filesystem::path path) {
-    lines_ = lines;
-    path_ = path;
+Buffer::Buffer(std::vector<std::string> lines, std::filesystem::path path)
+    : lines_(std::move(lines)), path_(std::move(path)), empty_(lines_.empty()) {
+    if (empty_) {
+        lines_.emplace_back();
+        saved_ = lines_;
+    }
 }
 
 std::size_t Buffer::GetLineCount() const {
@@ -55,14 +69,15 @@ std::string Buffer::GetDisplayName() const {
 
 bool Buffer::IsModified() const {
     //返回文件和上次保存比起来是否被修改过
-    return lines_ == saved_;
+    return empty_ != saved_empty_ || lines_ != saved_;
 }
 
 void Buffer::InsertCharacter(std::size_t row, std::size_t column, char value) {
     //在第row行第col列插入一个value, 注意越界检查
-    if(row >= lines_.size() || row < 0)return;
+    if(row >= lines_.size())return;
     if(column > lines_[row].length())return;
     lines_[row].insert(column,1,value);
+    empty_ = false;
 }
 
 void Buffer::EraseCharacter(std::size_t row, std::size_t column) {
@@ -81,6 +96,7 @@ void Buffer::SplitLine(std::size_t row, std::size_t column) {
     second = lines_[row].substr(column);
     lines_[row] = first;
     lines_.insert(lines_.begin() + row + 1, second);
+    empty_ = false;
 }
 
 void Buffer::JoinLine(std::size_t row) {
@@ -91,34 +107,38 @@ void Buffer::JoinLine(std::size_t row) {
 }
 
 void Buffer::Save() {
-    //把文件内容保存, 直接调用WriteTo方法
-    Buffer::WriteTo(path_);
-    saved_ = lines_;
+    SaveAs(path_);
 }
 
 void Buffer::SaveAs(const std::filesystem::path& path) {
-    Buffer::WriteTo(path);
-    path_ = path;
+    WriteTo(path);
+    if (path_.empty()) {
+        path_ = path;
+    } else if (path != path_) {
+        std::error_code error;
+        if (!std::filesystem::equivalent(path, path_, error)) return;
+    }
     saved_ = lines_;
+    saved_empty_ = empty_;
 }
 
-
 void Buffer::WriteTo(const std::filesystem::path& path) const {
-    //实际将缓冲区中的内容写入path指向的文件中
-    if(path.empty())return;
-    std::ofstream out(path);
-    std::string _content = "";
-    for (std::size_t i = 0; i < lines_.size(); i++){
-        if(i + 1 < lines_.size())_content += lines_[i] + '\n';
-        else{
-            _content += lines_[i];
+    if (path.empty()) {
+        throw std::runtime_error("No file name");
+    }
+    std::ofstream out(path, std::ios::binary);
+    if (!out) {
+        throw std::runtime_error("Cannot open file for writing: " + path.string());
+    }
+    if (!empty_) {
+        for (const auto& line : lines_) {
+            out << line << '\n';
         }
     }
-    if(_content.empty())return;
-    else{
-        if(_content.back() != '\n')_content += '\n';
+    out.close();
+    if (!out) {
+        throw std::runtime_error("Cannot write file: " + path.string());
     }
-    out << _content;
 }
 
 } // namespace sjtu
