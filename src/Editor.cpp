@@ -48,12 +48,15 @@ std::vector<std::string> Split(std::string value){
     return out;
 }
 //判断是否为ASCII可打印字符,Tab由插入模式另外处理
-bool IsPrintable(char value) { return value >= 0x20U && value < 0x7FU; }
+bool IsPrintable(char value) { return value >= ' ' && value <= '~'; }
 
 } // namespace
 
 //用path初始化文件缓冲区,Terminal构造时会准备好终端输入环境
-Editor::Editor(const std::filesystem::path& path) : buffer_(path), terminal_() {}
+Editor::Editor(const std::filesystem::path& path) : buffer_(path), terminal_() {
+    window_.Resize(terminal_.GetScreenSize());
+    window_.SetCursor(buffer_, {}, false);
+}
 
 void Editor::Run() {
     //每轮先刷新画面,再读取并处理一个按键;退出循环后清屏
@@ -75,6 +78,10 @@ void Editor::RefreshScreen() {
     window_.Resize(terminal_.GetScreenSize());
     window_.EnsureCursorVisible(buffer_);
     RenderState _state = {mode_, command_, message_};
+    if (mode_ == Mode::Search) {
+        const char prompt = search_dir_ == SearchDirection::Forward ? '/' : '?';
+        _state.command_ = prompt + search_;
+    }
     terminal_.WriteOutput(renderer_.Render(buffer_, window_, _state));
 }
 
@@ -95,6 +102,7 @@ void Editor::ProcessKey(KeyEvent key) {
         HandleInsert(key);
         break;
     case Mode::Search:
+        HandleSearch(key);
         break;
     case Mode::Normal:
         message_ = "";
@@ -125,8 +133,28 @@ void Editor::Execute(const EditorAction& action) {
         _cursor.column_++;
         EnterInsert(_cursor);
         return;
-    case ActionKind::Search: 
-        
+    case ActionKind::Search: {
+        const auto search = action.search_.value();
+        const auto count = action.count_.value_or(1);
+        if (search == Search::SearchForward || search == Search::SearchBackward) {
+            mode_ = Mode::Search;
+            search_dir_ = search == Search::SearchForward ? SearchDirection::Forward
+                                                         : SearchDirection::Backward;
+            search_count_ = count;
+            search_.clear();
+        } else if (const auto match = searcher_.Repeat(
+                       buffer_, _cursor, search == Search::OppositeDirection, count)) {
+            window_.SetCursor(buffer_, *match, false);
+        }
+        return;
+    }
+    case ActionKind::SetMark:
+        buffer_.SetMark(action.char_.value(), _cursor);
+        return;
+    case ActionKind::JumpToMark:
+        if (const auto mark = buffer_.GetMark(action.char_.value())) {
+            window_.SetCursor(buffer_, *mark, false);
+        }
         return;
     case ActionKind::EnterCommandLine:
         //进入Command Mode
@@ -248,6 +276,32 @@ void Editor::LeaveCommandLine() {
     command_ = "";
 }
 
+void Editor::HandleSearch(KeyEvent key) {
+    switch (key.code_) {
+    case KeyCode::Enter:
+        ExecuteSearch();
+        break;
+    case KeyCode::Escape:
+        LeaveSearch();
+        break;
+    case KeyCode::Character:
+        if (IsPrintable(key.value_)) search_.push_back(key.value_);
+        break;
+    default:
+        break;
+    }
+}
+
+void Editor::ExecuteSearch() {
+    const auto match = searcher_.Find(buffer_, search_dir_, window_.GetCursor(), search_, search_count_);
+    LeaveSearch();
+    if (match) window_.SetCursor(buffer_, *match, false);
+}
+
+void Editor::LeaveSearch() {
+    mode_ = Mode::Normal;
+    search_.clear();
+}
 
 bool Editor::SaveBuffer(const std::filesystem::path& path) {
     //1. path为空时调用Save,否则调用SaveAs

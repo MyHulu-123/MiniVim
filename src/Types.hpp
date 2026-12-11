@@ -74,6 +74,7 @@ enum class Motion {
     Line_End,
     First_Line,
     Last_line,
+    MatchBracket,
 };
 enum class Modifier{
     Inside,

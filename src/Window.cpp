@@ -1,4 +1,5 @@
 #include "Window.hpp"
+#include "Searcher.hpp"
 #include "TextLayout.hpp"
 
 #include <algorithm>
@@ -88,6 +89,20 @@ void Window::ApplyMotion(const Buffer& buffer, Motion motion, size_t count) {
         MoveLastLine(buffer, count);
         RefreshCurswant(buffer);
         break;
+    case Motion::MatchBracket:
+        if (count > 100) return;
+        if (count != 0) {
+            const auto lines = buffer.GetLineCount();
+            // 先拆分行数，避免直接计算 lines * count。
+            const auto row = (lines / 100) * count + ((lines % 100) * count + 99) / 100;
+            MoveLastLine(buffer, row);
+        } else if (const auto match = Searcher::FindMatchingBracket(buffer, cursor_)) {
+            cursor_ = *match;
+        } else {
+            return;
+        }
+        RefreshCurswant(buffer);
+        break;
     default:
         break;
     }
@@ -99,7 +114,7 @@ void Window::EnsureCursorVisible(const Buffer& buffer) {
     //2. 把光标的字符下标换算成显示列,再用相同思路调整left_
     if(cursor_.row_ < viewport_.top_)viewport_.top_ = cursor_.row_;
     else if(cursor_.row_ > viewport_.top_ + viewport_.rows_ - 1)viewport_.top_ = cursor_.row_ - viewport_.rows_ + 1;
-    size_t _col = BufferColumnToRenderColumn(buffer.GetLineAt(cursor_.row_), cursor_.column_);
+    const size_t _col = GetCursorDisplayColumn(buffer);
     if(_col < viewport_.left_)viewport_.left_ = _col;
     else if(_col > viewport_.left_ + viewport_.columns_ - 1)viewport_.left_ = _col - viewport_.columns_ + 1;
 }
@@ -107,6 +122,16 @@ void Window::EnsureCursorVisible(const Buffer& buffer) {
 const Position& Window::GetCursor() const {
     //返回当前光标位置的只读引用
     return cursor_;
+}
+
+std::size_t Window::GetCursorDisplayColumn(const Buffer& buffer) const {
+    const auto& line = buffer.GetLineAt(cursor_.row_);
+    const auto column = BufferColumnToRenderColumn(line, cursor_.column_);
+    // Normal 光标落在 Tab 占用的最后一格，插入点位于字符展开之前。
+    if (!insertion_point_ && cursor_.column_ < line.size() && line[cursor_.column_] == '\t') {
+        return NextScreenColumn(column, '\t') - 1;
+    }
+    return column;
 }
 
 const Viewport& Window::GetViewport() const {
@@ -118,6 +143,7 @@ void Window::SetCursor(const Buffer& buffer, Position position, bool allow_line_
     //1. 先限制行号,再根据该行长度和allow_line_end限制列号
     //2. 用新位置更新上下移动时的目标显示列
     //3. 调整视口,保证光标可见
+    insertion_point_ = allow_line_end;
     cursor_.row_ = std::clamp(position.row_, (size_t)0, buffer.GetLineCount() - 1);
     if(buffer.GetLineAt(cursor_.row_).length() == 0)cursor_.column_ = 0;
     else{
@@ -129,7 +155,7 @@ void Window::SetCursor(const Buffer& buffer, Position position, bool allow_line_
 }
 
 void Window::RefreshCurswant(const Buffer& buffer){
-    desired_column_ = BufferColumnToRenderColumn(buffer.GetLineAt(cursor_.row_), cursor_.column_);
+    desired_column_ = GetCursorDisplayColumn(buffer);
 }
 
 void Window::ApplyCurswant(const Buffer& buffer) {

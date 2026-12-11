@@ -72,6 +72,15 @@ bool Buffer::IsModified() const {
     return empty_ != saved_empty_ || lines_ != saved_;
 }
 
+void Buffer::SetMark(char name, Position position) {
+    if (name >= 'a' && name <= 'z') marks_[name - 'a'] = position;
+}
+
+std::optional<Position> Buffer::GetMark(char name) const {
+    if (name < 'a' || name > 'z') return std::nullopt;
+    return marks_[name - 'a'];
+}
+
 void Buffer::InsertCharacter(std::size_t row, std::size_t column, char value) {
     //在第row行第col列插入一个value, 注意越界检查
     if(row >= lines_.size())return;
@@ -91,11 +100,14 @@ void Buffer::SplitLine(std::size_t row, std::size_t column) {
     //在第row行第col列分割,即在此处敲了回车键
     if(row >= lines_.size())return;
     if(column > lines_[row].length())return;
-    std::string first,second;
-    first = lines_[row].substr(0,column);
-    second = lines_[row].substr(column);
-    lines_[row] = first;
-    lines_.insert(lines_.begin() + row + 1, second);
+    auto suffix = lines_[row].substr(column);
+    lines_.insert(lines_.begin() + row + 1, std::move(suffix));
+    lines_[row].resize(column);
+    // 行首拆分在原文本前插入空行，其他拆分在当前行后插入新行。
+    const auto first_shifted_row = column == 0 ? row : row + 1;
+    for (auto& mark : marks_) {
+        if (mark && mark->row_ >= first_shifted_row) ++mark->row_;
+    }
     empty_ = false;
 }
 
@@ -104,6 +116,11 @@ void Buffer::JoinLine(std::size_t row) {
     if(row + 1 >= lines_.size())return;
     lines_[row] += lines_[row + 1];
     lines_.erase(lines_.begin() + row + 1);
+    for (auto& mark : marks_) {
+        if (!mark || mark->row_ <= row) continue;
+        if (mark->row_ == row + 1) mark.reset();
+        else --mark->row_;
+    }
 }
 
 void Buffer::Save() {

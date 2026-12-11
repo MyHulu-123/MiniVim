@@ -54,6 +54,8 @@ std::string Renderer::Render(const Buffer& buffer, const Window& window, const R
     std::string bottom;
     if (state.mode_ == Mode::CommandLine) {
         bottom = ":" + state.command_;
+    } else if (state.mode_ == Mode::Search) {
+        bottom = state.command_;
     } else if (!state.message_.empty()) {
         bottom = state.message_;
     } else if (state.mode_ == Mode::Insert) {
@@ -73,7 +75,7 @@ std::string Renderer::Render(const Buffer& buffer, const Window& window, const R
     }
     else{
         cursor_row = cursor.row_ - viewport.top_ + 1;
-        cursor_column = BufferColumnToRenderColumn(buffer.GetLineAt(cursor.row_), cursor.column_) - viewport.left_ + 1;
+        cursor_column = window.GetCursorDisplayColumn(buffer) - viewport.left_ + 1;
     }
     frame += CursorSequence(cursor_row, cursor_column);
     frame += "\x1b[?25h";

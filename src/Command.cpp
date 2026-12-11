@@ -9,18 +9,24 @@ EditorAction NormalModeParser::Feed(KeyEvent key) {
     }
 
     const char value = key.value_;
-    if (pending_g_) {
-        switch (value) {
-        case 'g':
-            return GenerateMotion(Motion::First_Line);
-        case 'e':
-            return GenerateMotion(Motion::Pre_Word_End);
-        case 'E':
-            return GenerateMotion(Motion::Pre_WORD_End);
-        default:
-            Reset();
-            return {};
+    if (pending_prefix_) {
+        if (*pending_prefix_ == 'g') {
+            switch (value) {
+            case 'g':
+                return GenerateMotion(Motion::First_Line);
+            case 'e':
+                return GenerateMotion(Motion::Pre_Word_End);
+            case 'E':
+                return GenerateMotion(Motion::Pre_WORD_End);
+            }
+        } else if (value >= 'a' && value <= 'z') {
+            EditorAction action{
+                *pending_prefix_ == 'm' ? ActionKind::SetMark : ActionKind::JumpToMark};
+            action.char_ = value;
+            return Finish(action);
         }
+        Reset();
+        return {};
     }
 
     if (value >= '0' && value <= '9' && (value != '0' || count_)) {
@@ -46,7 +52,9 @@ EditorAction NormalModeParser::Feed(KeyEvent key) {
     case 'e':
         return GenerateMotion(Motion::Next_Word_End);
     case 'g':
-        pending_g_ = true;
+    case 'm':
+    case '`':
+        pending_prefix_ = value;
         return {};
     case 'W':
         return GenerateMotion(Motion::Next_WORD_Start);
@@ -62,17 +70,22 @@ EditorAction NormalModeParser::Feed(KeyEvent key) {
         return GenerateMotion(Motion::Line_End);
     case 'G':
         return GenerateMotion(Motion::Last_line);
+    case '%':
+        return GenerateMotion(Motion::MatchBracket);
     case 'i':
         return Finish({ActionKind::InsertBefore});
     case 'a':
         return Finish({ActionKind::InsertAfter});
     case ':':
         return Finish({ActionKind::EnterCommandLine});
-    case '/': {
-        EditorAction action{ActionKind::Search};
-        action.search_ = Search::SearchForward;
-        return Finish(action);
-    }
+    case '/':
+        return GenerateSearch(Search::SearchForward);
+    case '?':
+        return GenerateSearch(Search::SearchBackward);
+    case 'n':
+        return GenerateSearch(Search::SameDirection);
+    case 'N':
+        return GenerateSearch(Search::OppositeDirection);
     default:
         Reset();
         return {};
@@ -91,9 +104,15 @@ EditorAction NormalModeParser::GenerateMotion(Motion motion) {
     return Finish(action);
 }
 
+EditorAction NormalModeParser::GenerateSearch(Search search) {
+    EditorAction action{ActionKind::Search};
+    action.search_ = search;
+    return Finish(action);
+}
+
 void NormalModeParser::Reset() {
     count_.reset();
-    pending_g_ = false;
+    pending_prefix_.reset();
 }
 
 } // namespace sjtu

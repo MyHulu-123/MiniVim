@@ -23,6 +23,8 @@ enum class ActionKind {
     EnterCommandLine,
     Edit,
     Search,
+    SetMark,
+    JumpToMark,
     //在Advanced部分中你很可能需要添加别的ActionKind
 };
 
@@ -57,10 +59,11 @@ public:
 private:
     EditorAction Finish(EditorAction action);
     EditorAction GenerateMotion(Motion motion);
+    EditorAction GenerateSearch(Search search);
     void Reset();
 
     std::optional<size_t> count_;
-    bool pending_g_{false};
+    std::optional<char> pending_prefix_;
     static constexpr size_t COUNT_MAX = 1000000;
 };
 

@@ -1,8 +1,12 @@
 #ifndef MINIVIM_BUFFER_HPP
 #define MINIVIM_BUFFER_HPP
 
+#include <array>
 #include <filesystem>
+#include <optional>
 #include <vector>
+
+#include "Types.hpp"
 
 namespace sjtu {
 
@@ -24,6 +28,9 @@ public:
     std::string GetDisplayName() const;
     bool IsModified() const ;
 
+    void SetMark(char name, Position position);
+    std::optional<Position> GetMark(char name) const;
+
     void InsertCharacter(std::size_t row, std::size_t column, char value);
     void EraseCharacter(std::size_t row, std::size_t column);
     void SplitLine(std::size_t row, std::size_t column);
@@ -39,6 +46,7 @@ private:
     std::filesystem::path path_;    //打开文件的路径
     bool empty_{true};               //零字节缓冲区的唯一空行是占位行
     bool saved_empty_{true};
+    std::array<std::optional<Position>, 26> marks_{};
 };
 
 } // namespace sjtu
