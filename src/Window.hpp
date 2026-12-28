@@ -25,6 +25,7 @@ public:
 
     //allow_line_end为true时允许停在最后一个字符之后,供插入模式使用
     void SetCursor(const Buffer& buffer, Position position, bool allow_line_end);
+    void ResetForBuffer(const Buffer& buffer, std::size_t row);
     const Position& GetCursor() const ;
     std::size_t GetCursorDisplayColumn(const Buffer& buffer) const;
     const Viewport& GetViewport() const ;

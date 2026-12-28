@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cctype>
 #include <exception>
+#include <string_view>
+#include <system_error>
 
 //以下提示均可用于Basic部分的实现,部分函数在Advanced部分中需要修改
 //在该文件中,有些函数我们完整保留了正确的实现,有些函数去掉了一些,其余的完全需要你自己填写
@@ -261,11 +263,13 @@ void Editor::ExecuteCommandLine() {
     LeaveCommandLine();
 
     if (arguments.empty()) return;
-    const auto& command = arguments.front();
-    const bool force_quit = command == "q!" || command == "quit!";
-    if (force_quit || command == "q" || command == "quit") {
+    std::string_view command = arguments.front();
+    const bool force = command.back() == '!';
+    if (force) command.remove_suffix(1);
+    if (command.empty()) return;
+    if (command == "q" || command == "quit") {
         if (arguments.size() != 1) return;
-        if (!force_quit && buffer_.IsModified()) {
+        if (!force && buffer_.IsModified()) {
             message_ = "No write since last change";
         } else {
             running_ = false;
@@ -273,13 +277,17 @@ void Editor::ExecuteCommandLine() {
         return;
     }
 
-    const bool quit_after_write = command == "wq" || command == "wq!";
-    const bool write_only = command == "w" || command == "w!" ||
-                            command == "write" || command == "write!";
-    if ((!write_only && !quit_after_write) || arguments.size() > 2) return;
-
+    if (arguments.size() > 2) return;
     const auto path = arguments.size() == 2
         ? std::filesystem::path(arguments[1]) : std::filesystem::path{};
+    if (std::string_view{"edit"}.rfind(command, 0) == 0) {
+        EditBuffer(path, force);
+        return;
+    }
+
+    const bool quit_after_write = command == "wq";
+    const bool write_only = std::string_view{"write"}.rfind(command, 0) == 0;
+    if (!write_only && !quit_after_write) return;
     if (SaveBuffer(path) && quit_after_write) {
         running_ = false;
     }
@@ -299,6 +307,14 @@ void Editor::HandleSearch(KeyEvent key) {
     case KeyCode::Escape:
         LeaveSearch();
         break;
+    case KeyCode::Backspace:
+    case KeyCode::Delete:
+        if (search_.empty()) {
+            LeaveSearch();
+        } else {
+            search_.pop_back();
+        }
+        break;
     case KeyCode::Character:
         if (IsPrintable(key.value_)) search_.push_back(key.value_);
         break;
@@ -316,6 +332,31 @@ void Editor::ExecuteSearch() {
 void Editor::LeaveSearch() {
     mode_ = Mode::Normal;
     search_.clear();
+}
+
+void Editor::EditBuffer(const std::filesystem::path& path, bool force) {
+    if (!force && buffer_.IsModified()) {
+        message_ = "No write since last change";
+        return;
+    }
+
+    const auto& current = buffer_.GetPath();
+    const auto target = path.empty() ? current : path;
+    if (target.empty()) {
+        message_ = "No file name";
+        return;
+    }
+    std::error_code error;
+    const bool same_file = target == current || std::filesystem::equivalent(target, current, error);
+    const auto row = same_file ? window_.GetCursor().row_ : 0;
+
+    try {
+        buffer_ = Buffer(target);
+    } catch (const std::exception& error) {
+        message_ = error.what();
+        return;
+    }
+    window_.ResetForBuffer(buffer_, row);
 }
 
 bool Editor::SaveBuffer(const std::filesystem::path& path) {

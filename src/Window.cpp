@@ -173,6 +173,20 @@ void Window::SetCursor(const Buffer& buffer, Position position, bool allow_line_
     EnsureCursorVisible(buffer);
 }
 
+void Window::ResetForBuffer(const Buffer& buffer, std::size_t row) {
+    const auto line_count = buffer.GetLineCount();
+    insertion_point_ = false;
+    cursor_ = {std::min(row, line_count - 1), 0};
+    MoveFirstNonBlank(buffer, " \t");
+    RefreshCurswant(buffer);
+
+    const auto middle = (viewport_.rows_ - 1) / 2;
+    const auto last_top = line_count - std::min(line_count, viewport_.rows_);
+    viewport_.top_ = std::min(cursor_.row_ - std::min(cursor_.row_, middle), last_top);
+    viewport_.left_ = 0;
+    EnsureCursorVisible(buffer);
+}
+
 void Window::RefreshCurswant(const Buffer& buffer){
     desired_column_ = GetCursorDisplayColumn(buffer);
 }

@@ -55,6 +55,7 @@ private:
     void ExecuteSearch();
     void LeaveSearch();
 
+    void EditBuffer(const std::filesystem::path& path, bool force);
     bool SaveBuffer(const std::filesystem::path& path = {});
 
     Buffer buffer_; //文件的实际内容

@@ -1,6 +1,8 @@
 #include "Renderer.hpp"
 #include "TextLayout.hpp"
 
+#include <algorithm>
+
 namespace sjtu {
 
 //我们在Render中保留了所有需要用到控制序列的部分逻辑,你不应该修改它们.
@@ -69,9 +71,9 @@ std::string Renderer::Render(const Buffer& buffer, const Window& window, const R
     std::size_t cursor_column{0};
 
     //计算cursor_row和cursor_column即可    
-    if(state.mode_ == Mode::CommandLine){
+    if (state.mode_ == Mode::CommandLine || state.mode_ == Mode::Search) {
         cursor_row = viewport.rows_ + 1;
-        cursor_column = bottom.length() + 1;
+        cursor_column = std::min(bottom.length() + 1, width);
     }
     else{
         cursor_row = cursor.row_ - viewport.top_ + 1;

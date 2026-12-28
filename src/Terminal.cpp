@@ -59,7 +59,7 @@ KeyEvent Terminal::ReadKey() {
     //1. 读取首字节,把回车和退格转成对应KeyCode,普通字节包装成Character
     //2. 遇到ESC时尝试读取后续字节,没有完整后续输入时按Escape处理
     //3. 按ESC [或ESC O开头的序列识别方向键等特殊键
-    //4. 带数字的序列还要检查末尾的~,无法识别的序列统一返回Escape
+    //4. 消费完整的控制序列，把未支持的按键与独立的 Escape 区分开
     //例如方向上键通常是ESC[A,Delete通常是ESC[3~;它们都不是单个字符
     auto first = ReadByte();
     switch (first) {
@@ -89,27 +89,29 @@ KeyEvent Terminal::ReadKey() {
     }
 
     if (*second == '[') {
-        if (*third >= '0' && *third <= '9') {
-            auto fourth = TryReadByte();
-            if (!fourth.has_value() || *fourth != '~') {
-                return {KeyCode::Escape, 0};
+        if (*third >= ' ' && *third <= '?') {
+            auto final = TryReadByte();
+            if (final == '~') {
+                switch (*third) {
+                case '1':
+                case '7':
+                    return {KeyCode::Home, 0};
+                case '3':
+                    return {KeyCode::Delete, 0};
+                case '4':
+                case '8':
+                    return {KeyCode::End, 0};
+                case '5':
+                    return {KeyCode::PageUp, 0};
+                case '6':
+                    return {KeyCode::PageDown, 0};
+                }
             }
-            switch (*third) {
-            case '1':
-            case '7':
-                return {KeyCode::Home, 0};
-            case '3':
-                return {KeyCode::Delete, 0};
-            case '4':
-            case '8':
-                return {KeyCode::End, 0};
-            case '5':
-                return {KeyCode::PageUp, 0};
-            case '6':
-                return {KeyCode::PageDown, 0};
-            default:
-                return {KeyCode::Escape, 0};
+            // 有修饰键的序列可能有多个参数，例如 Ctrl+左方向键是 ESC[1;5D。
+            while (final && *final >= ' ' && *final <= '?') {
+                final = TryReadByte();
             }
+            return {KeyCode::Unknown, 0};
         }
 
         switch (*third) {
@@ -126,7 +128,7 @@ KeyEvent Terminal::ReadKey() {
         case 'F':
             return {KeyCode::End, 0};
         default:
-            return {KeyCode::Escape, 0};
+            return {KeyCode::Unknown, 0};
         }
     }
 
@@ -138,7 +140,7 @@ KeyEvent Terminal::ReadKey() {
             return {KeyCode::End, 0};
         }
     }
-    return {KeyCode::Escape, 0};
+    return {KeyCode::Unknown, 0};
 }
 
 ScreenSize Terminal::GetScreenSize() {

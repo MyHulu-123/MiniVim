@@ -54,6 +54,11 @@ const std::string& Buffer::GetLastLine() const{
 const std::string& Buffer::GetFirstLine() const{
     return lines_[0];
 }
+
+const std::filesystem::path& Buffer::GetPath() const {
+    return path_;
+}
+
 std::string Buffer::GetDisplayName() const {
     //返回文件名,若是新文件,返回"[No Name]"
     if(path_.empty()){
