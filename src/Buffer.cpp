@@ -29,17 +29,12 @@ Buffer::Buffer(const std::filesystem::path& path){
         empty_ = lines_.empty();
         if (empty_) lines_.emplace_back();
     }
-    saved_ = lines_;
-    saved_empty_ = empty_;
     path_ = path;
 }
 
 Buffer::Buffer(std::vector<std::string> lines, std::filesystem::path path)
-    : lines_(std::move(lines)), path_(std::move(path)), empty_(lines_.empty()) {
-    if (empty_) {
-        lines_.emplace_back();
-        saved_ = lines_;
-    }
+    : lines_(std::move(lines)), path_(std::move(path)), empty_(lines_.empty()), modified_(!empty_) {
+    if (empty_) lines_.emplace_back();
 }
 
 std::size_t Buffer::GetLineCount() const {
@@ -68,8 +63,7 @@ std::string Buffer::GetDisplayName() const {
 }
 
 bool Buffer::IsModified() const {
-    //返回文件和上次保存比起来是否被修改过
-    return empty_ != saved_empty_ || lines_ != saved_;
+    return modified_;
 }
 
 void Buffer::SetMark(char name, Position position) {
@@ -87,6 +81,7 @@ void Buffer::InsertCharacter(std::size_t row, std::size_t column, char value) {
     if(column > lines_[row].length())return;
     lines_[row].insert(column,1,value);
     empty_ = false;
+    modified_ = true;
 }
 
 void Buffer::EraseCharacter(std::size_t row, std::size_t column) {
@@ -94,6 +89,7 @@ void Buffer::EraseCharacter(std::size_t row, std::size_t column) {
     if(row >= lines_.size())return;
     if(column >= lines_[row].length())return;
     lines_[row].erase(column, 1);
+    modified_ = true;
 }
 
 void Buffer::SplitLine(std::size_t row, std::size_t column) {
@@ -109,6 +105,7 @@ void Buffer::SplitLine(std::size_t row, std::size_t column) {
         if (mark && mark->row_ >= first_shifted_row) ++mark->row_;
     }
     empty_ = false;
+    modified_ = true;
 }
 
 void Buffer::JoinLine(std::size_t row) {
@@ -121,6 +118,7 @@ void Buffer::JoinLine(std::size_t row) {
         if (mark->row_ == row + 1) mark.reset();
         else --mark->row_;
     }
+    modified_ = true;
 }
 
 void Buffer::Save() {
@@ -135,8 +133,7 @@ void Buffer::SaveAs(const std::filesystem::path& path) {
         std::error_code error;
         if (!std::filesystem::equivalent(path, path_, error)) return;
     }
-    saved_ = lines_;
-    saved_empty_ = empty_;
+    modified_ = false;
 }
 
 void Buffer::WriteTo(const std::filesystem::path& path) const {

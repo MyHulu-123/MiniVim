@@ -47,6 +47,7 @@ private:
     void MoveLineEnd(const Buffer& buffer, size_t count);
     void MoveFirstLine(const Buffer& buffer, size_t count);
     void MoveLastLine(const Buffer& buffer, size_t count);
+    void AlignCursorRow(const Buffer& buffer, size_t line_number, size_t screen_row);
 
     void RefreshCurswant(const Buffer& buffer);
     void ApplyCurswant(const Buffer& buffer);

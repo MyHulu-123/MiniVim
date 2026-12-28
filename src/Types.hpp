@@ -75,6 +75,9 @@ enum class Motion {
     First_Line,
     Last_line,
     MatchBracket,
+    AlignTop,
+    AlignCenter,
+    AlignBottom,
 };
 enum class Modifier{
     Inside,

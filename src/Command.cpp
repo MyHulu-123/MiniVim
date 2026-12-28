@@ -19,6 +19,15 @@ EditorAction NormalModeParser::Feed(KeyEvent key) {
             case 'E':
                 return GenerateMotion(Motion::Pre_WORD_End);
             }
+        } else if (*pending_prefix_ == 'z') {
+            switch (value) {
+            case 't':
+                return GenerateMotion(Motion::AlignTop);
+            case 'z':
+                return GenerateMotion(Motion::AlignCenter);
+            case 'b':
+                return GenerateMotion(Motion::AlignBottom);
+            }
         } else if (value >= 'a' && value <= 'z') {
             EditorAction action{
                 *pending_prefix_ == 'm' ? ActionKind::SetMark : ActionKind::JumpToMark};
@@ -52,6 +61,7 @@ EditorAction NormalModeParser::Feed(KeyEvent key) {
     case 'e':
         return GenerateMotion(Motion::Next_Word_End);
     case 'g':
+    case 'z':
     case 'm':
     case '`':
         pending_prefix_ = value;

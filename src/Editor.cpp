@@ -185,7 +185,6 @@ void Editor::HandleInsert(KeyEvent key) {
         window_.SetCursor(buffer_, {_row + 1, 0}, true);
         break;
     case KeyCode::Backspace:
-    case KeyCode::Delete:
         if(_column == 0 && _row > 0){
             window_.SetCursor(buffer_, {_row - 1, buffer_.GetLineAt(_row - 1).length()}, true);
             buffer_.JoinLine(_row - 1);
@@ -195,6 +194,16 @@ void Editor::HandleInsert(KeyEvent key) {
             buffer_.EraseCharacter(_row, _column - 1);
             window_.SetCursor(buffer_, {_row, _column - 1}, true);
         }
+        break;
+    case KeyCode::Delete:
+        if (_column < buffer_.GetLineAt(_row).size()) {
+            buffer_.EraseCharacter(_row, _column);
+        } else if (_row + 1 < buffer_.GetLineCount()) {
+            buffer_.JoinLine(_row);
+        } else {
+            break;
+        }
+        window_.SetCursor(buffer_, {_row, _column}, true);
         break;
     case KeyCode::Character:
         if(IsPrintable(key.value_) || key.value_ == '\t'){
@@ -253,8 +262,14 @@ void Editor::ExecuteCommandLine() {
 
     if (arguments.empty()) return;
     const auto& command = arguments.front();
-    if ((command == "q!" || command == "quit!") && arguments.size() == 1) {
-        running_ = false;
+    const bool force_quit = command == "q!" || command == "quit!";
+    if (force_quit || command == "q" || command == "quit") {
+        if (arguments.size() != 1) return;
+        if (!force_quit && buffer_.IsModified()) {
+            message_ = "No write since last change";
+        } else {
+            running_ = false;
+        }
         return;
     }
 

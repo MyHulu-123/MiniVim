@@ -103,10 +103,29 @@ void Window::ApplyMotion(const Buffer& buffer, Motion motion, size_t count) {
         }
         RefreshCurswant(buffer);
         break;
+    case Motion::AlignTop:
+        AlignCursorRow(buffer, count, 0);
+        break;
+    case Motion::AlignCenter:
+        AlignCursorRow(buffer, count, (viewport_.rows_ - 1) / 2);
+        break;
+    case Motion::AlignBottom:
+        AlignCursorRow(buffer, count, viewport_.rows_ - 1);
+        break;
     default:
         break;
     }
     EnsureCursorVisible(buffer);
+}
+
+void Window::AlignCursorRow(const Buffer& buffer, size_t line_number, size_t screen_row) {
+    if (line_number != 0) {
+        cursor_.row_ = std::min(line_number, buffer.GetLineCount()) - 1;
+        const auto length = buffer.GetLineAt(cursor_.row_).size();
+        const auto last_column = length == 0 ? 0 : length - 1;
+        cursor_.column_ = std::min(cursor_.column_, last_column);
+    }
+    viewport_.top_ = cursor_.row_ - std::min(cursor_.row_, screen_row);
 }
 
 void Window::EnsureCursorVisible(const Buffer& buffer) {
