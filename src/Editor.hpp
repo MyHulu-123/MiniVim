@@ -8,6 +8,7 @@ Editor负责协调各个模块,保存当前模式,并根据输入调用Buffer和
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "Buffer.hpp"
 #include "Command.hpp"
@@ -38,6 +39,10 @@ private:
 
     //ProcessKey的下属函数之一,Editor对NormalMode下的Action的执行,这个action是从parser传进来的
     void Execute(const EditorAction& action);
+    void ExecuteOperator(const EditorAction& action);
+    void ApplyOperator(Operator operation, TextRange range, Position yank_cursor);
+    void ShiftIndentation(const TextRange& range, bool right);
+    void Put(bool after, std::size_t count);
 
     //ProcessKey的下属函数之一,Editor在InsertMode下对于KeyEvent的处理逻辑
     //FAQ:为啥InsertMode和CommandMode的处理直接属于Editor.hpp/cpp,而NormalMode则分出去一个单独的文件(Command.hpp/cpp)?
@@ -54,6 +59,7 @@ private:
     void HandleSearch(KeyEvent key);
     void ExecuteSearch();
     void LeaveSearch();
+    void ApplySearchMatch(Position match, std::optional<Operator> operation);
 
     void EditBuffer(const std::filesystem::path& path, bool force);
     bool SaveBuffer(const std::filesystem::path& path = {});
@@ -64,6 +70,11 @@ private:
     Renderer renderer_; //根据内容和状态生成要输出的画面
     Searcher searcher_; //字面串查找与搜索记录
     NormalModeParser normal_parser_; //把Normal模式的按键转换成EditorAction
+    struct RegisterContents {
+        RangeKind kind;
+        std::vector<std::string> text;
+    };
+    std::optional<RegisterContents> unnamed_register_;
 
     Mode mode_{Mode::Normal}; //当前编辑模式
     std::string command_; //命令行模式下已经输入的内容,不含开头的冒号
@@ -71,6 +82,7 @@ private:
     SearchDirection search_dir_{SearchDirection::Forward}; //当前搜索框的方向
     std::string search_; //要搜索的字符串
     std::size_t search_count_{1};
+    std::optional<Operator> search_operator_;
     bool running_{true}; //设为false后结束主循环
 };
 

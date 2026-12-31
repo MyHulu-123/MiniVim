@@ -29,6 +29,7 @@ enum class KeyCode {
     ArrowUp,
     ArrowDown,
     Unknown,
+    Resize,
 };
 
 struct KeyEvent {

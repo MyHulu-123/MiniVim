@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <string>
 
 namespace sjtu {
 
@@ -118,6 +119,89 @@ void Window::ApplyMotion(const Buffer& buffer, Motion motion, size_t count) {
     EnsureCursorVisible(buffer);
 }
 
+std::optional<Position> Window::GetOperatorTarget(const Buffer& buffer, Motion motion,
+                                                  std::size_t count) const {
+    const bool at_last_line = cursor_.row_ == buffer.GetLineCount() - 1;
+    if ((motion == Motion::Up && cursor_.row_ == 0) ||
+        (motion == Motion::Down && at_last_line) ||
+        (motion == Motion::Line_End && count > 1 && at_last_line)) {
+        return std::nullopt;
+    }
+    if (motion == Motion::Right) {
+        const auto length = buffer.GetLineAt(cursor_.row_).size();
+        return Position{cursor_.row_, cursor_.column_ + std::min(count ? count : 1, length - cursor_.column_)};
+    }
+    if (motion == Motion::MatchBracket) {
+        if (count == 0) return Searcher::FindMatchingBracket(buffer, cursor_);
+        if (count > 100) return std::nullopt;
+    }
+    // 用副本计算已有移动的落点，保留实际光标、视口和目标列。
+    auto probe = *this;
+    probe.ApplyMotion(buffer, motion, count);
+    return probe.GetCursor();
+}
+
+Position Window::GetOperatorWordEnd(const Buffer& buffer, std::size_t count,
+                                    bool big_word, bool change) const {
+    auto position = cursor_;
+    const auto kind = GetPosCharType(buffer, position);
+    if (change && kind != CharTypeForWord::Empty) {
+        const auto& line = buffer.GetLineAt(position.row_);
+        const auto word_kind = ClassifyWordCharacter(line[position.column_], big_word);
+        while (position.column_ + 1 < line.size() &&
+               ClassifyWordCharacter(line[position.column_ + 1], big_word) == word_kind) {
+            ++position.column_;
+        }
+        if (count == 1) return {position.row_, position.column_ + 1};
+
+        auto probe = *this;
+        probe.cursor_ = position;
+        probe.ApplyMotion(buffer, big_word ? Motion::Next_WORD_End : Motion::Next_Word_End, count - 1);
+        position = probe.GetCursor();
+        if (!buffer.GetLineAt(position.row_).empty()) ++position.column_;
+        return position;
+    }
+
+    auto probe = *this;
+    while (count > 1) {
+        if (!probe.Advance(buffer, position, false, big_word)) {
+            return {position.row_, buffer.GetLineAt(position.row_).size()};
+        }
+        --count;
+    }
+    const auto& line = buffer.GetLineAt(position.row_);
+    if (line.empty()) {
+        probe.Advance(buffer, position, false, big_word);
+        return position;
+    }
+    // 最后一步只扫描本行。越过最后一个词时，停在换行前的插入位置。
+    const auto word_kind = ClassifyWordCharacter(line[position.column_], big_word);
+    while (position.column_ < line.size() &&
+           ClassifyWordCharacter(line[position.column_], big_word) == word_kind) {
+        ++position.column_;
+    }
+    while (position.column_ < line.size() &&
+           ClassifyWordCharacter(line[position.column_]) == CharTypeForWord::Empty) {
+        ++position.column_;
+    }
+    return position;
+}
+
+std::optional<Position> Window::FindCharacter(const Buffer& buffer, Motion motion, char value,
+                                              std::size_t count) const {
+    const auto& line = buffer.GetLineAt(cursor_.row_);
+    const bool forward = motion == Motion::FindForward || motion == Motion::TillForward;
+    auto column = cursor_.column_;
+    for (auto remaining = std::max(count, std::size_t{1}); remaining != 0; --remaining) {
+        if (!forward && column == 0) return std::nullopt;
+        column = forward ? line.find(value, column + 1) : line.rfind(value, column - 1);
+        if (column == std::string::npos) return std::nullopt;
+    }
+    if (motion == Motion::TillForward) --column;
+    if (motion == Motion::TillBackward) ++column;
+    return Position{cursor_.row_, column};
+}
+
 void Window::AlignCursorRow(const Buffer& buffer, size_t line_number, size_t screen_row) {
     if (line_number != 0) {
         cursor_.row_ = std::min(line_number, buffer.GetLineCount()) - 1;
@@ -134,8 +218,9 @@ void Window::EnsureCursorVisible(const Buffer& buffer) {
     if(cursor_.row_ < viewport_.top_)viewport_.top_ = cursor_.row_;
     else if(cursor_.row_ > viewport_.top_ + viewport_.rows_ - 1)viewport_.top_ = cursor_.row_ - viewport_.rows_ + 1;
     const size_t _col = GetCursorDisplayColumn(buffer);
+    const auto text_width = viewport_.columns_ - GetLineNumberWidth(buffer);
     if(_col < viewport_.left_)viewport_.left_ = _col;
-    else if(_col > viewport_.left_ + viewport_.columns_ - 1)viewport_.left_ = _col - viewport_.columns_ + 1;
+    else if (_col - viewport_.left_ >= text_width) viewport_.left_ = _col - text_width + 1;
 }
 
 const Position& Window::GetCursor() const {
@@ -156,6 +241,17 @@ std::size_t Window::GetCursorDisplayColumn(const Buffer& buffer) const {
 const Viewport& Window::GetViewport() const {
     //返回当前可见区域的只读引用,供Renderer绘制
     return viewport_;
+}
+
+std::size_t Window::GetLineNumberWidth(const Buffer& buffer) const {
+    if (!number_ && !relative_number_) return 0;
+
+    const auto largest_absolute = number_ ? buffer.GetLineCount() : 0;
+    const auto largest_relative = relative_number_ ? viewport_.rows_ : 0;
+    const auto digits = std::to_string(std::max(largest_absolute, largest_relative)).size();
+    const auto width = std::max<std::size_t>(4, digits + 1);
+    // 终端窄于行号栏时，至少留一列给正文光标。
+    return std::min(width, viewport_.columns_ - 1);
 }
 
 void Window::SetCursor(const Buffer& buffer, Position position, bool allow_line_end) {
@@ -506,13 +602,7 @@ void Window::MoveLineStart(){
 }
 
 void Window::MoveFirstNonBlank(const Buffer& buffer, std::string_view whitespace) {
-    const std::string_view line = buffer.GetLineAt(cursor_.row_);
-    if (line.empty()) {
-        cursor_.column_ = 0;
-        return;
-    }
-    const auto first = line.find_first_not_of(whitespace);
-    cursor_.column_ = first == std::string_view::npos ? line.size() - 1 : first;
+    cursor_.column_ = FirstNonBlankColumn(buffer.GetLineAt(cursor_.row_), whitespace);
 }
 
 void Window::MoveLineEnd(const Buffer& buffer, std::size_t count) {
@@ -538,12 +628,8 @@ void Window::MoveLastLine(const Buffer& buffer, std::size_t count){
 }
 
 CharTypeForWord Window::GetPosCharType(const Buffer& buffer, const Position& pos){
-    std::string_view str = buffer.GetLineAt(pos.row_);
-    if(pos.column_ == str.length())return CharTypeForWord::Empty;
-    char c = str[pos.column_];
-    if(c == ' ' || c == '\t')return CharTypeForWord::Empty;
-    if((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c == '_'))return CharTypeForWord::Char;
-    return CharTypeForWord::Punc;
+    const auto& line = buffer.GetLineAt(pos.row_);
+    return pos.column_ == line.size() ? CharTypeForWord::Empty : ClassifyWordCharacter(line[pos.column_]);
 }   
 
 } // namespace sjtu

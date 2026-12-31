@@ -17,6 +17,17 @@ struct Position {
     bool operator==(const Position& other) const{
         return row_ == other.row_ && column_ == other.column_;
     }
+    bool operator<(const Position& other) const {
+        return row_ < other.row_ || (row_ == other.row_ && column_ < other.column_);
+    }
+};
+
+enum class RangeKind { Characterwise, Linewise };
+
+struct TextRange {
+    Position begin;
+    Position end; // 半开区间。整行范围的 end.row_ 是尾行的下一行。
+    RangeKind kind{RangeKind::Characterwise};
 };
 
 struct ScreenSize {
@@ -27,7 +38,7 @@ struct ScreenSize {
 
 struct Viewport {
     //top_是顶部可见的Buffer行号,left_是左侧可见的显示列
-    //rows_和columns_是正文区域的高度和宽度,不包含底部提示行
+    //rows_是正文高度，columns_是包括行号栏在内的窗口宽度
     size_t top_{0};
     size_t left_{0};
     size_t rows_{1};
@@ -55,6 +66,8 @@ enum class Operator {
     Change,
     Yank,
     Visual_Select,
+    ShiftLeft,
+    ShiftRight,
 };
 enum class Motion {
     Left,
@@ -78,6 +91,13 @@ enum class Motion {
     AlignTop,
     AlignCenter,
     AlignBottom,
+    WholeLine,
+    WordObject,
+    WORDObject,
+    FindForward,
+    FindBackward,
+    TillForward,
+    TillBackward,
 };
 enum class Modifier{
     Inside,

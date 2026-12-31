@@ -26,18 +26,19 @@ public:
     Terminal(Terminal&&) = delete;
     Terminal& operator=(Terminal&&) = delete;
 
-    //等待并解析一个按键,特殊键可能由多个输入字节组成
+    //等待按键或窗口尺寸变化,特殊键可能由多个输入字节组成
     KeyEvent ReadKey();
     ScreenSize GetScreenSize();
     void WriteOutput(std::string_view output);
     void ClearScreen();
 
 private:
-    char ReadByte(); //持续尝试,直到读到一个字节或遇到错误
+    std::optional<char> ReadByte(); //检测到窗口尺寸变化时返回nullopt
     std::optional<char> TryReadByte(); //等待一次读取超时后可返回nullopt,不是立即返回的非阻塞读取
     ScreenSize QueryCursorPosition(); //查询终端光标坐标,供获取屏幕大小的备用路径使用
 
     std::optional<char> unread_;
+    ScreenSize screen_size_{};
     termios original_{}; //进入raw模式前的终端设置,用于恢复
 };
 

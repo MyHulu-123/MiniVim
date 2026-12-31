@@ -8,9 +8,24 @@ TextLayout.hpp
 
 #include <string_view>
 
+#include "Types.hpp"
+
 namespace sjtu {
 
 constexpr size_t tabStop = 4; //Tab对齐到下一个4的倍数列,不一定总占4列
+
+inline CharTypeForWord ClassifyWordCharacter(char value, bool big_word = false) {
+    if (value == ' ' || value == '\t') return CharTypeForWord::Empty;
+    if (big_word || (value >= '0' && value <= '9') || (value >= 'a' && value <= 'z') ||
+        (value >= 'A' && value <= 'Z') || value == '_') return CharTypeForWord::Char;
+    return CharTypeForWord::Punc;
+}
+
+inline std::size_t FirstNonBlankColumn(std::string_view line, std::string_view whitespace = " \t") {
+    if (line.empty()) return 0;
+    const auto column = line.find_first_not_of(whitespace);
+    return column == std::string_view::npos ? line.size() - 1 : column;
+}
 
 inline size_t NextScreenColumn(size_t column, char value) {
     //返回从column开始显示value后的位置:Tab跳到下一个制表位,普通字符占1列

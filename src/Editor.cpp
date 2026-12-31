@@ -64,7 +64,8 @@ void Editor::Run() {
     //每轮先刷新画面,再读取并处理一个按键;退出循环后清屏
     while (running_) {
         RefreshScreen();
-        ProcessKey(terminal_.ReadKey());
+        const auto key = terminal_.ReadKey();
+        if (key.code_ != KeyCode::Resize) ProcessKey(key);
     }
     terminal_.ClearScreen();
 }
@@ -122,8 +123,21 @@ void Editor::Execute(const EditorAction& action) {
         return;
     case ActionKind::Move:
         //交给Window吧
-        if(action.count_.has_value()) window_.ApplyMotion(buffer_, action.motion_.value(), action.count_.value());
-        else window_.ApplyMotion(buffer_, action.motion_.value());
+        if (action.char_) {
+            if (const auto target = window_.FindCharacter(
+                    buffer_, action.motion_.value(), *action.char_, action.count_.value_or(1))) {
+                window_.SetCursor(buffer_, *target, false);
+            }
+        } else {
+            window_.ApplyMotion(buffer_, action.motion_.value(), action.count_.value_or(0));
+        }
+        return;
+    case ActionKind::Edit:
+        ExecuteOperator(action);
+        return;
+    case ActionKind::PutBefore:
+    case ActionKind::PutAfter:
+        Put(action.kind_ == ActionKind::PutAfter, action.count_.value_or(1));
         return;
     case ActionKind::InsertBefore:
         //进入InsertMode,Editor自己就有对应方法
@@ -143,10 +157,11 @@ void Editor::Execute(const EditorAction& action) {
             search_dir_ = search == Search::SearchForward ? SearchDirection::Forward
                                                          : SearchDirection::Backward;
             search_count_ = count;
+            search_operator_ = action.operator_;
             search_.clear();
         } else if (const auto match = searcher_.Repeat(
                        buffer_, _cursor, search == Search::OppositeDirection, count)) {
-            window_.SetCursor(buffer_, *match, false);
+            ApplySearchMatch(*match, action.operator_);
         }
         return;
     }
@@ -267,6 +282,20 @@ void Editor::ExecuteCommandLine() {
     const bool force = command.back() == '!';
     if (force) command.remove_suffix(1);
     if (command.empty()) return;
+    if (command == "set") {
+        if (force || arguments.size() != 2) return;
+        const auto& option = arguments[1];
+        if (option == "nu" || option == "number") {
+            window_.SetNumber(true);
+        } else if (option == "nonu" || option == "nonumber") {
+            window_.SetNumber(false);
+        } else if (option == "rnu" || option == "relativenumber") {
+            window_.SetRelativeNumber(true);
+        } else if (option == "nornu" || option == "norelativenumber") {
+            window_.SetRelativeNumber(false);
+        }
+        return;
+    }
     if (command == "q" || command == "quit") {
         if (arguments.size() != 1) return;
         if (!force && buffer_.IsModified()) {
@@ -325,13 +354,15 @@ void Editor::HandleSearch(KeyEvent key) {
 
 void Editor::ExecuteSearch() {
     const auto match = searcher_.Find(buffer_, search_dir_, window_.GetCursor(), search_, search_count_);
+    const auto operation = search_operator_;
     LeaveSearch();
-    if (match) window_.SetCursor(buffer_, *match, false);
+    if (match) ApplySearchMatch(*match, operation);
 }
 
 void Editor::LeaveSearch() {
     mode_ = Mode::Normal;
     search_.clear();
+    search_operator_.reset();
 }
 
 void Editor::EditBuffer(const std::filesystem::path& path, bool force) {

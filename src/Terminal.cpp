@@ -23,6 +23,14 @@ void ThrowSystemError(const char* operation) {
     throw std::system_error(errno, std::generic_category(), operation);
 }
 
+std::optional<ScreenSize> ReadWindowSize() {
+    winsize size{};
+    if (::ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_row > 0 && size.ws_col > 0) {
+        return ScreenSize{size.ws_row, size.ws_col};
+    }
+    return std::nullopt;
+}
+
 } 
 
 Terminal::Terminal() {
@@ -61,8 +69,9 @@ KeyEvent Terminal::ReadKey() {
     //3. 按ESC [或ESC O开头的序列识别方向键等特殊键
     //4. 消费完整的控制序列，把未支持的按键与独立的 Escape 区分开
     //例如方向上键通常是ESC[A,Delete通常是ESC[3~;它们都不是单个字符
-    auto first = ReadByte();
-    switch (first) {
+    const auto first = ReadByte();
+    if (!first) return {KeyCode::Resize, 0};
+    switch (*first) {
     case '\r':
     case '\n':
         return {KeyCode::Enter, 0};
@@ -72,7 +81,7 @@ KeyEvent Terminal::ReadKey() {
     case 0x1BU:
         break;
     default:
-        return KeyEvent::Character(first);
+        return KeyEvent::Character(*first);
     }
 
     auto second = TryReadByte();
@@ -146,13 +155,13 @@ KeyEvent Terminal::ReadKey() {
 ScreenSize Terminal::GetScreenSize() {
     //优先用ioctl取得终端行列数;失败时将光标向右下移动到边界,再查询光标位置
     //备用路径会移动终端光标,下一次绘制会重新定位它
-    winsize size{};
-    if (::ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_row > 0 && size.ws_col > 0) {
-        return {static_cast<size_t>(size.ws_row), static_cast<size_t>(size.ws_col)};
+    if (const auto size = ReadWindowSize()) {
+        screen_size_ = *size;
+    } else {
+        WriteOutput("\x1b[999C\x1b[999B");
+        screen_size_ = QueryCursorPosition();
     }
-
-    WriteOutput("\x1b[999C\x1b[999B");
-    return QueryCursorPosition();
+    return screen_size_;
 }
 
 void Terminal::WriteOutput(std::string_view output) {
@@ -175,15 +184,19 @@ void Terminal::ClearScreen() {
     WriteOutput("\x1b[2J\x1b[H");
 }
 
-char Terminal::ReadByte() {
+std::optional<char> Terminal::ReadByte() {
     if (unread_) { char value = *unread_; unread_.reset(); return value; }
-    //循环读取一个字节,超时或暂时不可读时继续等,被信号中断时重试
-    //其他读取错误抛出异常;这个接口用于等待用户按下一个新键
+    // 利用终端读取超时检测窗口变化，空闲时也可以重新绘制。
     while (true) {
         char value = 0;
         const auto result = ::read(STDIN_FILENO, &value, 1);
         if (result == 1) {return value;}
         if (result == -1 && errno != EAGAIN && errno != EINTR) {ThrowSystemError("read");}
+        if (const auto size = ReadWindowSize()) {
+            if (size->rows_ != screen_size_.rows_ || size->columns_ != screen_size_.columns_) {
+                return std::nullopt;
+            }
+        }
     }
 }
 

@@ -28,6 +28,7 @@ public:
     const std::filesystem::path& GetPath() const;
     std::string GetDisplayName() const;
     bool IsModified() const ;
+    bool IsEmpty() const { return empty_; }
 
     void SetMark(char name, Position position);
     std::optional<Position> GetMark(char name) const;
@@ -36,11 +37,18 @@ public:
     void EraseCharacter(std::size_t row, std::size_t column);
     void SplitLine(std::size_t row, std::size_t column);
     void JoinLine(std::size_t row);
+    std::vector<std::string> CopyRange(const TextRange& range) const;
+    void EraseRange(const TextRange& range, bool keep_line = false);
+    void InsertText(Position position, std::vector<std::string> text);
+    void InsertLines(std::size_t row, std::vector<std::string> lines);
+    void ReplaceLine(std::size_t row, std::string line);
     void Save();
     void SaveAs(const std::filesystem::path& path);
 
 private:
     void WriteTo(const std::filesystem::path& path) const;
+    void EraseLines(std::size_t first, std::size_t last, bool keep_line);
+    void ShiftMarksForInsertion(std::size_t row, std::size_t count);
 
     std::vector<std::string> lines_; //文件每行的字符内容,不包含末尾换行符
     std::filesystem::path path_;    //打开文件的路径
